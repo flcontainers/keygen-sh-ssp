@@ -20,6 +20,8 @@
 
 /* Dark theme */
 [data-theme="dark"] {
+    /* Native widgets (date picker calendar, its icon, dropdowns) follow the dark theme */
+    color-scheme: dark;
     --bg-primary: #1a1a1a;
     --bg-secondary: #2d2d2d;
     --bg-tertiary: #333333;
@@ -246,6 +248,7 @@ main {
 
 .form-group input[type="text"],
 .form-group input[type="email"],
+.form-group input[type="date"],
 .form-group select {
     width: 100%;
     padding: 10px;
@@ -279,6 +282,7 @@ main {
 }
 
 .form-group input[type="text"]:focus,
+.form-group input[type="date"]:focus,
 .form-group select:focus {
     border-color: var(--accent-color);
     outline: none;
@@ -576,4 +580,19 @@ main {
 #deleteUserModal .btn-danger {
     width: 100%;
     margin-top: 20px;
+}
+.extend-policy-result {
+    margin-top: 15px;
+    padding: 10px;
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    background-color: var(--bg-tertiary);
+}
+
+.extend-policy-result ul {
+    margin: 5px 0 0 20px;
+}
+
+.form-group input[type="date"] {
+    cursor: pointer;
 }

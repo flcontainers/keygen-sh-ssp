@@ -96,6 +96,7 @@ const rejectInvalidId = (req, res, next, value) => {
 router.param('licenseId', rejectInvalidId);
 router.param('machineId', rejectInvalidId);
 router.param('userId', rejectInvalidId);
+router.param('policyId', rejectInvalidId);
 
 // Both machine routes share this, so they share one cache entry with one shape.
 function getLicenseMachines(licenseId) {
@@ -645,6 +646,88 @@ router.post('/admin/renewlicense/:licenseId', checkAdmin, attachUser, async (req
         console.error('[Backend] Server Error:', safeErrorInfo(error));
         logAdminAction(adminEmail, 'RENEW_LICENSE_ERROR', { licenseId, error: error.message });
         res.status(500).json({ error: 'Internal server error' });
+    }
+});
+
+// Concurrent Keygen PATCHes while extending a policy's licenses - same reasoning as
+// PAGE_CONCURRENCY in utils/keygen.js: don't flood a small self-hosted instance.
+const BATCH_EXTEND_CONCURRENCY = 4;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+// Extend every license in a policy so it expires at the end of the given day (UTC).
+// Licenses already expiring on/after that moment are left alone, so this never shortens one.
+router.post('/admin/policies/:policyId/extend', checkAdmin, attachUser, async (req, res) => {
+    const { policyId } = req.params;
+    const { expiryDate } = req.body || {};
+    const adminEmail = req.user.email;
+
+    const target = DATE_RE.test(expiryDate || '') ? new Date(`${expiryDate}T23:59:59.000Z`) : null;
+    // new Date() rolls invalid days over (2025-02-31 -> March), so round-trip to reject them.
+    if (!target || isNaN(target) || target.toISOString().slice(0, 10) !== expiryDate) {
+        return res.status(400).json({ error: 'Invalid expiry date (expected YYYY-MM-DD)' });
+    }
+    if (target <= new Date()) {
+        return res.status(400).json({ error: 'Expiry date must be in the future' });
+    }
+    const expiry = target.toISOString();
+
+    try {
+        const licenses = await fetchAllPages('/licenses', { policy: policyId }, toLicense);
+
+        const toExtend = licenses.filter(l => !l.expiry || new Date(l.expiry) < target);
+        const skipped = licenses.length - toExtend.length;
+        const updated = [];
+        const failed = [];
+
+        for (let i = 0; i < toExtend.length; i += BATCH_EXTEND_CONCURRENCY) {
+            const batch = toExtend.slice(i, i + BATCH_EXTEND_CONCURRENCY);
+            const results = await Promise.allSettled(batch.map(license =>
+                keygen.patch(`/licenses/${license.id}`, {
+                    data: { type: 'licenses', attributes: { expiry } }
+                })
+            ));
+            results.forEach((result, idx) => {
+                const license = batch[idx];
+                const data = result.status === 'fulfilled' ? result.value.data?.data : null;
+                if (data) {
+                    updated.push(toLicense(data));
+                } else {
+                    const error = result.reason;
+                    console.error('[Backend] Error extending license:', license.id,
+                        error ? safeErrorInfo(error) : result.value?.status);
+                    failed.push({ id: license.id, name: license.name });
+                }
+            });
+        }
+
+        // Patch every cache that may hold these licenses with Keygen's own response.
+        if (updated.length) {
+            const byId = new Map(updated.map(l => [l.id, l]));
+            const patch = list => list.map(l => byId.has(l.id)
+                ? { ...l, expiry: byId.get(l.id).expiry, status: byId.get(l.id).status }
+                : l);
+            cache.update('licenses:admin:all', patch);
+            cache.updatePrefix('licenses:user:', patch);
+            for (const license of updated) {
+                cache.set(`licenses:detail:${license.id}`, license, LICENSES_TTL_MS);
+            }
+        }
+
+        const summary = {
+            total: licenses.length,
+            updated: updated.length,
+            skipped,
+            failed: failed.length,
+        };
+        logAdminAction(adminEmail, failed.length ? 'EXTEND_POLICY_LICENSES_PARTIAL' : 'EXTEND_POLICY_LICENSES_SUCCESS',
+            { policyId, expiry, ...summary, failedIds: failed.map(f => f.id) });
+
+        res.json({ success: failed.length === 0, ...summary, failedLicenses: failed });
+
+    } catch (error) {
+        console.error('[Backend] Server Error:', safeErrorInfo(error));
+        logAdminAction(adminEmail, 'EXTEND_POLICY_LICENSES_ERROR', { policyId, expiry, error: error.message });
+        res.status(error.status || 500).json({ error: 'Failed to extend licenses' });
     }
 });
 

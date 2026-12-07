@@ -59,6 +59,7 @@
                             <select id="status-filter" class="status-filter-select">
                                 <option value="all">All Statuses</option>
                             </select>
+                            <button class="btn btn-warning" data-action="open-extend-policy">Extend Policy Licenses</button>
                             <button class="btn btn-success" data-action="open-create-license">Create License</button>
                         </div>
                     </div>
@@ -205,6 +206,29 @@
                     </select>
                 </div>
                 <button data-action="delete-selected-user" class="btn btn-danger">Delete User</button>
+            </div>
+        </div>
+
+        <!-- Extend Policy Licenses Modal -->
+        <div id="extendPolicyModal" class="modal">
+            <div class="modal-content">
+                <span class="close-modal" data-action="close-extend-policy">&times;</span>
+                <h2>Extend Policy Licenses</h2>
+                <p>Every license in the selected policy will be set to expire at the end of the chosen day (UTC). Licenses already valid beyond that date are left unchanged.</p>
+                <form id="extendPolicyForm">
+                    <div class="form-group">
+                        <label for="extendPolicySelect">Policy:</label>
+                        <select id="extendPolicySelect" name="extendPolicySelect" required>
+                            <option value="">Select a policy</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="extendExpiryDate">New expiry date:</label>
+                        <input type="date" id="extendExpiryDate" name="extendExpiryDate" required>
+                    </div>
+                    <button type="submit" id="extendPolicySubmit" class="btn btn-warning">Extend Licenses</button>
+                </form>
+                <div id="extendPolicyResult" class="extend-policy-result" hidden></div>
             </div>
         </div>
 

@@ -29,6 +29,11 @@ document.addEventListener('DOMContentLoaded', function() {
 
     document.getElementById('createLicenseForm')?.addEventListener('submit', createLicense);
     document.getElementById('createUserForm')?.addEventListener('submit', validateUserForm);
+    document.getElementById('extendPolicyForm')?.addEventListener('submit', extendPolicyLicenses);
+    // Open the calendar on a click anywhere in the field, not just on the small icon.
+    document.getElementById('extendExpiryDate')?.addEventListener('click', event => {
+        try { event.target.showPicker?.(); } catch (_) { /* unsupported: icon still works */ }
+    });
     document.getElementById('license-search')?.addEventListener('keyup', filterLicenses);
     document.getElementById('status-filter')?.addEventListener('change', filterLicenses);
 });
@@ -302,7 +307,7 @@ async function loadGroups(elementId = 'associatedGroup') {
     }
 }
 
-async function loadPolicies() {
+async function loadPolicies(elementId = 'associatedPolicy') {
     try {
         const response = await fetch('/api/admin/policies', {
             method: 'GET',
@@ -316,7 +321,7 @@ async function loadPolicies() {
         }
 
         const data = await response.json();
-        const policySelect = document.getElementById('associatedPolicy');
+        const policySelect = document.getElementById(elementId);
         policySelect.innerHTML = '<option value="">Select a policy</option>';
         data.policies.forEach(policy => {
             const option = document.createElement('option');
@@ -706,6 +711,97 @@ async function renewLicense(licenseId) {
     }
 }
 
+// Extend-policy modal: pushes every license in a policy out to a chosen expiry date.
+function openExtendPolicyModal() {
+    const form = document.getElementById('extendPolicyForm');
+    form.reset();
+    const dateInput = document.getElementById('extendExpiryDate');
+    // Earliest selectable day is tomorrow; the server rejects past/today dates too.
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    dateInput.min = tomorrow.toISOString().slice(0, 10);
+    const result = document.getElementById('extendPolicyResult');
+    result.hidden = true;
+    result.innerHTML = '';
+    document.getElementById('extendPolicyModal').style.display = 'block';
+    loadExtendPolicyOptions();
+}
+
+async function loadExtendPolicyOptions() {
+    const policySelect = document.getElementById('extendPolicySelect');
+    policySelect.disabled = true;
+    policySelect.innerHTML = '<option value="">Loading policies...</option>';
+    await loadPolicies('extendPolicySelect');
+    policySelect.disabled = false;
+    // loadPolicies swallows errors and leaves only the placeholder when it fails.
+    if (policySelect.options.length <= 1) {
+        policySelect.innerHTML = '<option value="">No policies available</option>';
+    }
+}
+
+function closeExtendPolicyModal() {
+    // Don't let the modal be dismissed mid-batch and leave the user guessing.
+    if (document.getElementById('extendPolicySubmit').disabled) return;
+    document.getElementById('extendPolicyModal').style.display = 'none';
+}
+
+async function extendPolicyLicenses(event) {
+    event.preventDefault();
+
+    const policySelect = document.getElementById('extendPolicySelect');
+    const policyId = policySelect.value;
+    const policyName = policySelect.options[policySelect.selectedIndex]?.textContent || '';
+    const expiryDate = document.getElementById('extendExpiryDate').value;
+    if (!policyId || !expiryDate) return;
+
+    if (!confirm(`Extend all licenses in policy "${policyName}" to expire on ${expiryDate}?`)) {
+        return;
+    }
+
+    const submit = document.getElementById('extendPolicySubmit');
+    const result = document.getElementById('extendPolicyResult');
+    submit.disabled = true;
+    submit.textContent = 'Processing...';
+    result.hidden = false;
+    result.textContent = 'Extending licenses, this may take a while for large policies...';
+
+    try {
+        const response = await fetch(`/api/admin/policies/${encodeURIComponent(policyId)}/extend`, {
+            method: 'POST',
+            headers: {
+                'Accept': 'application/json',
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ expiryDate })
+        });
+        const data = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+            throw new Error(data.error || 'Failed to extend licenses');
+        }
+
+        const failedList = (data.failedLicenses || [])
+            .map(l => `<li><code>${escapeHtml(l.name || l.id)}</code></li>`)
+            .join('');
+        result.innerHTML = `
+            <p><strong>${data.updated}</strong> of ${data.total} license(s) extended to ${escapeHtml(expiryDate)}.</p>
+            <p>${data.skipped} already valid beyond that date (unchanged).</p>
+            ${data.failed ? `<p class="error-message">${data.failed} failed:</p><ul>${failedList}</ul>` : ''}
+        `;
+
+        if (data.updated > 0) {
+            loadLicenses();
+            const detailsBlock = document.getElementById('license-details-block');
+            const shownId = detailsBlock.getAttribute('data-license-id');
+            if (shownId && detailsBlock.style.display !== 'none') viewLicenseDetails(shownId);
+        }
+    } catch (error) {
+        console.error('Error extending policy licenses:', error);
+        result.innerHTML = `<p class="error-message">${escapeHtml(error.message)}</p>`;
+    } finally {
+        submit.disabled = false;
+        submit.textContent = 'Extend Licenses';
+    }
+}
 
 // Buttons carry data-* attributes instead of inline onclick handlers, so server-supplied
 // values never end up inside executable attribute code and the CSP can forbid inline script.
@@ -720,6 +816,8 @@ const clickActions = {
     'open-delete-user': openDeleteUserModal,
     'close-delete-user': closeDeleteUserModal,
     'delete-selected-user': deleteSelectedUser,
+    'open-extend-policy': openExtendPolicyModal,
+    'close-extend-policy': closeExtendPolicyModal,
 };
 document.addEventListener('click', event => {
     const button = event.target.closest('[data-action]');

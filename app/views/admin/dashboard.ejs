@@ -60,6 +60,7 @@
                                 <option value="all">All Statuses</option>
                             </select>
                             <button class="btn btn-warning" data-action="open-extend-policy">Extend Policy Licenses</button>
+                            <button class="btn btn-danger" data-action="open-deactivate-policy">Deactivate Policy Machines</button>
                             <button class="btn btn-success" data-action="open-create-license">Create License</button>
                         </div>
                     </div>
@@ -229,6 +230,25 @@
                     <button type="submit" id="extendPolicySubmit" class="btn btn-warning">Extend Licenses</button>
                 </form>
                 <div id="extendPolicyResult" class="extend-policy-result" hidden></div>
+            </div>
+        </div>
+
+        <!-- Deactivate Policy Machines Modal -->
+        <div id="deactivatePolicyModal" class="modal">
+            <div class="modal-content">
+                <span class="close-modal" data-action="close-deactivate-policy">&times;</span>
+                <h2>Deactivate Policy Machines</h2>
+                <p>Every machine, and its fingerprint, will be removed from every license in the selected policy. The licenses themselves are not changed. This cannot be undone.</p>
+                <form id="deactivatePolicyForm">
+                    <div class="form-group">
+                        <label for="deactivatePolicySelect">Policy:</label>
+                        <select id="deactivatePolicySelect" name="deactivatePolicySelect" required>
+                            <option value="">Select a policy</option>
+                        </select>
+                    </div>
+                    <button type="submit" id="deactivatePolicySubmit" class="btn btn-danger">Deactivate Machines</button>
+                </form>
+                <div id="deactivatePolicyResult" class="extend-policy-result" hidden></div>
             </div>
         </div>
 

@@ -649,9 +649,9 @@ router.post('/admin/renewlicense/:licenseId', checkAdmin, attachUser, async (req
     }
 });
 
-// Concurrent Keygen PATCHes while extending a policy's licenses - same reasoning as
+// Concurrent Keygen writes in the per-policy batch routes below - same reasoning as
 // PAGE_CONCURRENCY in utils/keygen.js: don't flood a small self-hosted instance.
-const BATCH_EXTEND_CONCURRENCY = 4;
+const BATCH_CONCURRENCY = 4;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 // Extend every license in a policy so it expires at the end of the given day (UTC).
@@ -679,8 +679,8 @@ router.post('/admin/policies/:policyId/extend', checkAdmin, attachUser, async (r
         const updated = [];
         const failed = [];
 
-        for (let i = 0; i < toExtend.length; i += BATCH_EXTEND_CONCURRENCY) {
-            const batch = toExtend.slice(i, i + BATCH_EXTEND_CONCURRENCY);
+        for (let i = 0; i < toExtend.length; i += BATCH_CONCURRENCY) {
+            const batch = toExtend.slice(i, i + BATCH_CONCURRENCY);
             const results = await Promise.allSettled(batch.map(license =>
                 keygen.patch(`/licenses/${license.id}`, {
                     data: { type: 'licenses', attributes: { expiry } }
@@ -728,6 +728,69 @@ router.post('/admin/policies/:policyId/extend', checkAdmin, attachUser, async (r
         console.error('[Backend] Server Error:', safeErrorInfo(error));
         logAdminAction(adminEmail, 'EXTEND_POLICY_LICENSES_ERROR', { policyId, expiry, error: error.message });
         res.status(error.status || 500).json({ error: 'Failed to extend licenses' });
+    }
+});
+
+// Deactivate every machine (and so free its fingerprint) on every license in a policy.
+// The licenses themselves are not modified.
+router.delete('/admin/policies/:policyId/machines', checkAdmin, attachUser, async (req, res) => {
+    const { policyId } = req.params;
+    const adminEmail = req.user.email;
+
+    try {
+        const licenses = await fetchAllPages('/licenses', { policy: policyId }, toLicense);
+        const licensesById = new Map(licenses.map(l => [l.id, l]));
+
+        // Deletion can't be undone, so match machines to the policy's licenses here rather
+        // than rely on a server-side filter that would return every machine if ignored.
+        const allMachines = licenses.length === 0 ? [] : await fetchAllPages('/machines', {}, machine => ({
+            id: machine.id,
+            name: machine.attributes.name,
+            fingerprint: machine.attributes.fingerprint,
+            licenseId: machine.relationships?.license?.data?.id,
+        }));
+        const machines = allMachines.filter(m => licensesById.has(m.licenseId));
+
+        const removed = [];
+        const failed = [];
+        for (let i = 0; i < machines.length; i += BATCH_CONCURRENCY) {
+            const batch = machines.slice(i, i + BATCH_CONCURRENCY);
+            const results = await Promise.allSettled(batch.map(machine => keygen.delete(`/machines/${machine.id}`)));
+            results.forEach((result, idx) => {
+                const machine = batch[idx];
+                // 404: already gone (e.g. the client deactivated itself meanwhile).
+                if (result.status === 'fulfilled' || result.reason.response?.status === 404) {
+                    removed.push(machine);
+                } else {
+                    console.error('[Backend] Error deactivating machine:', machine.id, safeErrorInfo(result.reason));
+                    failed.push({
+                        id: machine.id,
+                        name: machine.name || machine.fingerprint,
+                        licenseName: licensesById.get(machine.licenseId).name,
+                    });
+                }
+            });
+        }
+
+        for (const licenseId of new Set(removed.map(m => m.licenseId))) {
+            cache.del(`machines:license:${licenseId}`);
+        }
+
+        const summary = {
+            licenses: licenses.length,
+            total: machines.length,
+            removed: removed.length,
+            failed: failed.length,
+        };
+        logAdminAction(adminEmail, failed.length ? 'DEACTIVATE_POLICY_MACHINES_PARTIAL' : 'DEACTIVATE_POLICY_MACHINES_SUCCESS',
+            { policyId, ...summary, failedIds: failed.map(f => f.id) });
+
+        res.json({ success: failed.length === 0, ...summary, failedMachines: failed });
+
+    } catch (error) {
+        console.error('[Backend] Server Error:', safeErrorInfo(error));
+        logAdminAction(adminEmail, 'DEACTIVATE_POLICY_MACHINES_ERROR', { policyId, error: error.message });
+        res.status(error.status || 500).json({ error: 'Failed to deactivate machines' });
     }
 });
 

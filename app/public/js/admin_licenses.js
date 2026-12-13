@@ -30,6 +30,7 @@ document.addEventListener('DOMContentLoaded', function() {
     document.getElementById('createLicenseForm')?.addEventListener('submit', createLicense);
     document.getElementById('createUserForm')?.addEventListener('submit', validateUserForm);
     document.getElementById('extendPolicyForm')?.addEventListener('submit', extendPolicyLicenses);
+    document.getElementById('deactivatePolicyForm')?.addEventListener('submit', deactivatePolicyMachines);
     // Open the calendar on a click anywhere in the field, not just on the small icon.
     document.getElementById('extendExpiryDate')?.addEventListener('click', event => {
         try { event.target.showPicker?.(); } catch (_) { /* unsupported: icon still works */ }
@@ -723,14 +724,15 @@ function openExtendPolicyModal() {
     result.hidden = true;
     result.innerHTML = '';
     document.getElementById('extendPolicyModal').style.display = 'block';
-    loadExtendPolicyOptions();
+    loadPolicyOptions('extendPolicySelect');
 }
 
-async function loadExtendPolicyOptions() {
-    const policySelect = document.getElementById('extendPolicySelect');
+// Fills a batch modal's policy dropdown, with loading and empty states.
+async function loadPolicyOptions(elementId) {
+    const policySelect = document.getElementById(elementId);
     policySelect.disabled = true;
     policySelect.innerHTML = '<option value="">Loading policies...</option>';
-    await loadPolicies('extendPolicySelect');
+    await loadPolicies(elementId);
     policySelect.disabled = false;
     // loadPolicies swallows errors and leaves only the placeholder when it fails.
     if (policySelect.options.length <= 1) {
@@ -803,6 +805,77 @@ async function extendPolicyLicenses(event) {
     }
 }
 
+// Deactivate-policy modal: removes every machine from a policy's licenses.
+function openDeactivatePolicyModal() {
+    // Reopening mid-batch must not wipe the progress message or the selected policy.
+    if (document.getElementById('deactivatePolicySubmit').disabled) return;
+    const result = document.getElementById('deactivatePolicyResult');
+    result.hidden = true;
+    result.innerHTML = '';
+    document.getElementById('deactivatePolicyModal').style.display = 'block';
+    loadPolicyOptions('deactivatePolicySelect');
+}
+
+function closeDeactivatePolicyModal() {
+    // Don't let the modal be dismissed mid-batch and leave the user guessing.
+    if (document.getElementById('deactivatePolicySubmit').disabled) return;
+    document.getElementById('deactivatePolicyModal').style.display = 'none';
+}
+
+async function deactivatePolicyMachines(event) {
+    event.preventDefault();
+
+    const policySelect = document.getElementById('deactivatePolicySelect');
+    const policyId = policySelect.value;
+    const policyName = policySelect.options[policySelect.selectedIndex]?.textContent || '';
+    if (!policyId) return;
+
+    if (!confirm(`Remove ALL machines from every license in policy "${policyName}"? This cannot be undone.`)) {
+        return;
+    }
+
+    const submit = document.getElementById('deactivatePolicySubmit');
+    const result = document.getElementById('deactivatePolicyResult');
+    submit.disabled = true;
+    submit.textContent = 'Processing...';
+    result.hidden = false;
+    result.textContent = 'Deactivating machines, this may take a while for large policies...';
+
+    try {
+        const response = await fetch(`/api/admin/policies/${encodeURIComponent(policyId)}/machines`, {
+            method: 'DELETE',
+            headers: {
+                'Accept': 'application/json'
+            }
+        });
+        const data = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+            throw new Error(data.error || 'Failed to deactivate machines');
+        }
+
+        const failedList = (data.failedMachines || [])
+            .map(m => `<li><code>${escapeHtml(m.name || m.id)}</code> (${escapeHtml(m.licenseName || '')})</li>`)
+            .join('');
+        result.innerHTML = `
+            <p><strong>${data.removed}</strong> of ${data.total} machine(s) removed, across ${data.licenses} license(s) in this policy.</p>
+            ${data.failed ? `<p class="error-message">${data.failed} failed:</p><ul>${failedList}</ul>` : ''}
+        `;
+
+        if (data.removed > 0) {
+            // Refresh the machine list of the license currently on display, if any.
+            const shownId = document.getElementById('license-details-block').getAttribute('data-license-id');
+            if (shownId) fetchMachines(shownId);
+        }
+    } catch (error) {
+        console.error('Error deactivating policy machines:', error);
+        result.innerHTML = `<p class="error-message">${escapeHtml(error.message)}</p>`;
+    } finally {
+        submit.disabled = false;
+        submit.textContent = 'Deactivate Machines';
+    }
+}
+
 // Buttons carry data-* attributes instead of inline onclick handlers, so server-supplied
 // values never end up inside executable attribute code and the CSP can forbid inline script.
 const clickActions = {
@@ -818,6 +891,8 @@ const clickActions = {
     'delete-selected-user': deleteSelectedUser,
     'open-extend-policy': openExtendPolicyModal,
     'close-extend-policy': closeExtendPolicyModal,
+    'open-deactivate-policy': openDeactivatePolicyModal,
+    'close-deactivate-policy': closeDeactivatePolicyModal,
 };
 document.addEventListener('click', event => {
     const button = event.target.closest('[data-action]');

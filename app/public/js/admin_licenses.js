@@ -76,9 +76,9 @@ function buildLicenseRow(license) {
     const statusLower = status.toLowerCase();
     const statusClass = statusLower === 'active' ? 'active' : statusLower === 'inactive' ? 'inactive' : 'other';
     row.innerHTML = `
-        <td><code>${escapeHtml(license.name)}</code></td>
-        <td><code>${escapeHtml(license.key)}</code></td>
-        <td><span class="status-badge ${statusClass}">${escapeHtml(status)}</span></td>
+        <td data-label="Name"><code>${escapeHtml(license.name)}</code></td>
+        <td data-label="Key"><code>${escapeHtml(license.key)}</code></td>
+        <td data-label="Status"><span class="status-badge ${statusClass}">${escapeHtml(status)}</span></td>
         <td>
             <button class="btn btn-primary" data-action="view-license" data-id="${escapeHtml(license.id)}">View</button>
             <button class="btn btn-warning" data-action="renew-license" data-id="${escapeHtml(license.id)}">Renew</button>
@@ -551,10 +551,10 @@ function displayMachines(machines) {
         const ip = machine.ip ? machine.ip.slice(7, -2) : '';
         return `
             <tr>
-                <td><code>${escapeHtml(machine.id.substring(0, 5))}</code></td>
-                <td><code>${escapeHtml(machine.name || '')}</code></td>
-                <td><code>${escapeHtml(ip || '')}</code></td>
-                <td><code>${escapeHtml(machine.fingerprint || '')}</code></td>
+                <td data-label="ID"><code>${escapeHtml(machine.id.substring(0, 5))}</code></td>
+                <td data-label="Name"><code>${escapeHtml(machine.name || '')}</code></td>
+                <td data-label="IP"><code>${escapeHtml(ip || '')}</code></td>
+                <td data-label="Fingerprint"><code>${escapeHtml(machine.fingerprint || '')}</code></td>
                 <td><button data-action="deactivate-machine" data-id="${escapeHtml(machine.id)}" class="btn btn-danger">Deactivate</button></td>
             </tr>
         `;

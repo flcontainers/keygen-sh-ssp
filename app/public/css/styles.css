@@ -596,3 +596,207 @@ main {
 .form-group input[type="date"] {
     cursor: pointer;
 }
+
+/* No free margin beside the 1200px container: put the theme button in the page flow
+   so it doesn't cover the header */
+@media (max-width: 1500px) {
+    .theme-toggle-container {
+        position: static;
+        padding: 12px 20px 0;
+        text-align: right;
+    }
+}
+
+/* Tablets and small windows */
+@media (max-width: 1024px) {
+    .header-content,
+    .section-header,
+    .search-create-bar,
+    .button-group {
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+
+    .search-create-bar .search-input {
+        width: 100%;
+        margin: 0;
+    }
+
+    /* Keys and fingerprints are long unbroken strings */
+    code {
+        overflow-wrap: anywhere;
+    }
+
+    .licenses-table td .btn {
+        margin: 2px;
+    }
+}
+
+/* Phones */
+@media (max-width: 768px) {
+    .container {
+        padding: 12px;
+    }
+
+    .theme-toggle-container {
+        padding: 12px 12px 0;
+    }
+
+    main {
+        padding: 0;
+    }
+
+    header {
+        padding: 16px;
+        margin-bottom: 16px;
+    }
+
+    header h1 {
+        font-size: 1.4em;
+    }
+
+    .btn,
+    .theme-toggle-btn {
+        min-height: 44px;
+    }
+
+    .switch-view-btn,
+    #admin-button-container {
+        width: 100%;
+        margin: 0;
+        text-align: center;
+    }
+
+    /* Not yet filled in for users without the admin role */
+    #admin-button-container:empty {
+        display: none;
+    }
+
+    .user-info-block,
+    .dashboard-content {
+        padding: 16px;
+        margin-bottom: 16px;
+    }
+
+    .section-header {
+        padding: 0 0 12px;
+    }
+
+    .user-info,
+    .admin-info,
+    .license-details-content {
+        overflow-wrap: anywhere;
+    }
+
+    .button-group {
+        width: 100%;
+    }
+
+    .button-group > * {
+        flex: 1 1 140px;
+        min-width: 0;
+        margin: 0;
+    }
+
+    .search-create-bar .status-filter-select {
+        flex-basis: 100%;
+        min-height: 44px;
+    }
+
+    /* Must stay height-limited: the admin list loads more rows as this box scrolls */
+    .table-container {
+        max-height: 70vh;
+    }
+
+    .machines-container {
+        padding: 16px;
+        max-height: none;
+    }
+
+    /* Each table row becomes a card, labelled from the cells' data-label */
+    .licenses-table,
+    .machines-table,
+    .licenses-table tbody,
+    .machines-table tbody,
+    .licenses-table tr,
+    .machines-table tr {
+        display: block;
+    }
+
+    .licenses-table thead,
+    .machines-table thead {
+        display: none;
+    }
+
+    .licenses-table,
+    .licenses-table tbody {
+        margin-top: 0;
+        border-top: none;
+    }
+
+    .licenses-table tr,
+    .machines-table tr {
+        margin-bottom: 12px;
+        padding: 12px;
+        border: 1px solid var(--border-color);
+        border-radius: 8px;
+        background-color: var(--bg-secondary);
+    }
+
+    .licenses-table tbody td:nth-child(n),
+    .machines-table tbody td:nth-child(n) {
+        display: block;
+        width: 100%;
+        padding: 6px 0;
+        border-bottom: none;
+    }
+
+    .licenses-table td[data-label],
+    .machines-table td[data-label] {
+        text-align: left;
+    }
+
+    .licenses-table td[data-label]::before,
+    .machines-table td[data-label]::before {
+        content: attr(data-label);
+        display: block;
+        font-size: 0.8em;
+        font-weight: bold;
+        color: var(--text-primary);
+    }
+
+    /* Action cell: buttons share the card's width */
+    .licenses-table tbody td:nth-child(4),
+    .machines-table tbody td:nth-child(5) {
+        display: flex;
+        gap: 8px;
+    }
+
+    .licenses-table td .btn,
+    .machines-table td .btn {
+        flex: 1;
+        margin: 0;
+        padding: 10px 8px;
+    }
+
+    .modal {
+        padding-top: 0;
+    }
+
+    .modal-content {
+        width: calc(100% - 24px);
+        margin: 12px auto;
+        padding: 16px;
+    }
+
+    .modal-content form .btn {
+        width: 100%;
+        margin-right: 0;
+    }
+
+    .close-modal {
+        padding: 0 10px;
+        line-height: 44px;
+        margin-top: -8px;
+    }
+}

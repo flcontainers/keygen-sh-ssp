@@ -336,7 +336,7 @@ async function loadPolicies(elementId = 'associatedPolicy') {
 }
 
 // Add debug logging to loadUsers function
-async function loadUsers(elementId = 'associatedUser') {
+async function loadUsers(elementId = 'associatedUser', { regularOnly = false } = {}) {
     try {
         const response = await fetch('/api/admin/users', {
             method: 'GET',
@@ -359,9 +359,12 @@ async function loadUsers(elementId = 'associatedUser') {
         // Clear existing options
         userSelect.innerHTML = '<option value="">Select a user</option>';
 
-        const usersWithCallsigns = data.users.map(user => {
-            const match = user.firstName.match(/\((.*?)\)/);
-            const displayName = match ? match[1] : user.firstName;
+        const users = regularOnly ? data.users.filter(user => user.role === 'user') : data.users;
+        const usersWithCallsigns = users.map(user => {
+            // First name is optional in Keygen (often unset on admin accounts)
+            const name = user.firstName || user.email || user.id;
+            const match = name.match(/\((.*?)\)/);
+            const displayName = match ? match[1] : name;
             return { id: user.id, displayName };
         });
 
@@ -633,7 +636,7 @@ function openDeleteUserModal() {
     console.log('Opening delete user modal');
     const modal = document.getElementById('deleteUserModal');
     modal.style.display = 'block';
-    loadUsers('userToDelete'); // Debug - verify this call
+    loadUsers('userToDelete', { regularOnly: true }); // Never offer admin/staff accounts for deletion
 }
 
 function closeDeleteUserModal() {
@@ -670,7 +673,7 @@ async function deleteSelectedUser() {
             alert('User deleted successfully');
             closeDeleteUserModal();
             // Reload the users list
-            loadUsers('userToDelete');
+            loadUsers('userToDelete', { regularOnly: true });
         } else {
             alert('Failed to delete user');
         }

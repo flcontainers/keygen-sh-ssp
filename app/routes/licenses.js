@@ -20,6 +20,19 @@ const MACHINES_TTL_MS = 30 * 1000;
 // every time a TTL lapses. Not used for per-user licenses: those back access checks.
 const ADMIN_LIST_STALE_MS = 30 * 60 * 1000;
 
+// Keygen's /users endpoint only returns the `user` role unless told otherwise, which
+// hides admins and other staff who can own licenses too.
+const USER_ROLES = ['user', 'admin', 'developer', 'sales-agent', 'support-agent', 'read-only'];
+
+function toUser(user) {
+    return {
+        id: user.id,
+        firstName: user.attributes.firstName,
+        email: user.attributes.email,
+        role: user.attributes.role,
+    };
+}
+
 function toLicense(license) {
     return {
         id: license.id,
@@ -300,10 +313,7 @@ router.get('/admin/policies', checkAdmin, attachUser, async (req, res) => {
 router.get('/admin/users', checkAdmin, attachUser, async (req, res) => {
     try {
         const allUsers = await cache.getOrSet('users:admin:all', USERS_TTL_MS,
-            () => fetchAllPages('/users', {}, user => ({
-                id: user.id,
-                firstName: user.attributes.firstName,
-            })),
+            () => fetchAllPages('/users', { roles: USER_ROLES }, toUser),
             ADMIN_LIST_STALE_MS);
 
         res.json({ users: allUsers });
@@ -467,10 +477,7 @@ router.post('/admin/createuser', checkAdmin, attachUser, async (req, res) => {
 
         // Append the new user to the cached admin list using Keygen's own response,
         // rather than dropping the cache and forcing a full re-fetch.
-        cache.update('users:admin:all', list => [...list, {
-            id: createdUser.id,
-            firstName: createdUser.attributes.firstName,
-        }]);
+        cache.update('users:admin:all', list => [...list, toUser(createdUser)]);
 
         // Only what the UI needs - not Keygen's full user document.
         res.json({ success: true, user: { id: createdUser.id } });
